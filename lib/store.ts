@@ -90,26 +90,28 @@ export async function listCampaigns(ownerToken?: string) {
   const sql = requireDatabase();
   if (sql) {
     await ensureSchema(sql);
-    const rows = ownerToken
-      ? await sql`select data from campaigns where owner_token = ${ownerToken} order by updated_at desc`
-      : await sql`select data from campaigns order by updated_at desc`;
+    if (!ownerToken) return [];
+    const rows = await sql`select data from campaigns where owner_token = ${ownerToken} order by updated_at desc`;
     return rows.map((row) => row.data as Campaign);
   }
   const local = campaigns.size ? campaigns : await readLocal();
-  return [...local.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (!ownerToken) return [];
+  return [...local.values()]
+    .filter((campaign) => campaign.ownerToken === ownerToken)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export async function getCampaign(id: string, ownerToken?: string) {
   const sql = requireDatabase();
   if (sql) {
     await ensureSchema(sql);
-    const rows = ownerToken
-      ? await sql`select data from campaigns where id = ${id} and owner_token = ${ownerToken}`
-      : await sql`select data from campaigns where id = ${id}`;
+    if (!ownerToken) return undefined;
+    const rows = await sql`select data from campaigns where id = ${id} and owner_token = ${ownerToken}`;
     return rows[0]?.data as Campaign | undefined;
   }
   const local = campaigns.size ? campaigns : await readLocal();
-  return local.get(id);
+  const campaign = local.get(id);
+  return campaign?.ownerToken === ownerToken ? campaign : undefined;
 }
 
 export async function saveCampaign(campaign: Campaign) {
