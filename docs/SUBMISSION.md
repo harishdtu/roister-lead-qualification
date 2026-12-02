@@ -9,6 +9,8 @@
 
 The public production workflow completed with a seven-row synthetic CSV and real Gemini/Neon. The known-good official ICP PDF was uploaded successfully and generated prompts. Those editable prompts were then changed to simple, explicit synthetic criteria; no qualification decisions were hardcoded.
 
+Criteria were attribute-based: U.S. market research/consulting firms with 20-200 employees, decision-maker titles of Director of Sales or Chief Marketing Officer, and the existing post-check requiring the email domain to match the company domain. The fixture included an out-of-ICP company, an unsuitable title, a company-domain mismatch, a duplicate, a blank email, and a malformed email; the prompts did not name any test company or contact.
+
 | Funnel stage | Count |
 |---|---:|
 | Imported | 7 |
@@ -40,7 +42,7 @@ Playwright was run against the public app using synthetic lead data:
 - The Export CSV button produced a download; the export endpoint returned HTTP 200 with exactly one data row.
 - Refresh preserved campaign state and earlier campaigns remained reopenable after another campaign was created.
 - Desktop (1440px) and mobile (390px) document widths matched their viewport widths.
-- A missing favicon was discovered as a browser-console 404; the branded Next.js icon fix is included in the submission changes and will be checked against the final deployment.
+- The final deployed page loaded `/icon.svg`; there were no browser console errors or failed resources.
 
 The acceptance screenshot is [production-acceptance.png](screenshots/production-acceptance.png).
 
@@ -48,11 +50,11 @@ The acceptance screenshot is [production-acceptance.png](screenshots/production-
 
 Two independent anonymous browser sessions were tested. Each session listed only its own campaign. Using session B's cookie, access to session A's campaign details, prompt modification, CSV export, and processing all returned HTTP 404. A request without an owner cookie received an empty campaign list.
 
-Production limits are 10 campaign creations, 20 uploads, and 100 real LLM requests per owner token per database day. Uploads are capped at 3 MB CSV, 1 MB PDF, 4 MB combined, and 5,000 imported rows. These are anonymous-cookie quotas, not strong identity-based abuse controls; clearing cookies can establish a new quota token.
+Production limits are 10 campaign creations, 20 uploads, and 100 real LLM requests per owner token per database day. The database quota counter rejected a production campaign-creation request with HTTP 429 at its configured limit. Uploads are capped at 3 MB CSV, 1 MB PDF, 4 MB combined, and 5,000 imported rows. These are anonymous-cookie quotas, not strong identity-based abuse controls; clearing cookies can establish a new quota token.
 
 ## Verified vs. unverified features
 
-**Verified:** real Gemini + Neon workflow, official ICP PDF prompt generation, editable prompts, prompt/payload/model result caching, campaign persistence across refresh, session-scoped campaign access, CSV export, browser filtering, live UI progress, deterministic unit tests, and mock-provider benchmarks.
+**Verified:** real Gemini + Neon workflow using generic attribute-based criteria rather than named lead decisions, official ICP PDF prompt generation, editable prompts, prompt/payload/model result caching, campaign persistence across refresh, session-scoped campaign access, CSV export, browser filtering, live UI progress, daily quota enforcement, deterministic unit tests, and mock-provider benchmarks.
 
 **Not verified or not production-backed:** OpenAI provider, arbitrary PDF compatibility, active-job pause/resume behavior, continuation after closing the browser, durable worker recovery, and thousands-row production throughput. The synthetic PDF fixture failed extraction; its qualification criteria were supplied through prompt editing instead. No external worker is deployed.
 

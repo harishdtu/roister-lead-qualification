@@ -44,7 +44,7 @@ Open http://localhost:3000. Set `DATABASE_URL` and at least one real provider AP
 | `OPENAI_API_KEY` | Optional OpenAI provider key |
 | `OPENAI_MODEL` | Optional OpenAI model |
 | `LLM_PROVIDER` | `gemini`, `openai`, or explicit test-only `mock` |
-| `LLM_BATCH_SIZE` | Qualification batch size; clamped to 1–50 |
+| `LLM_BATCH_SIZE` | Qualification batch size; clamped to 1-50 |
 | `LLM_TIMEOUT_MS` | Provider request timeout |
 | `LOCAL_JSON_FALLBACK` | Set to `true` only for local JSON-store development |
 
@@ -65,8 +65,8 @@ The benchmark figures in [docs/BENCHMARKS.md](docs/BENCHMARKS.md) use a determin
 - Production positive fixture: 7 imported; 1 blank, 1 malformed, and 1 duplicate email removed; 4 remained; 3 company-fit / 1 company-no-fit; 2 title-fit / 1 title-no-fit; 0 personal-email drops; 1 domain mismatch; 1 qualified lead.
 - Reconciliation: `7 - 1 - 1 - 1 = 4`; `4 = 3 + 1`; `3 = 2 + 1`; `2 = 0 + 1 + 1`.
 - The one genuinely qualified synthetic lead was persisted to Neon and the production CSV export contained exactly one row.
-- The production workflow used real Gemini and Neon. A known-good official ICP PDF generated prompts; synthetic criteria were then supplied through the editable prompt UI. The generated synthetic PDF fixture did not parse successfully.
-- The browser acceptance run verified campaign creation, CSV and official ICP PDF upload, generated prompt visibility/editing, processing progress, filtering, CSV download, refresh persistence, and reopening an earlier campaign. No layout overflow was observed at 1440px or 390px. A branded favicon fix is included; its production console check is pending deployment.
+- The production workflow used real Gemini and Neon. A known-good official ICP PDF generated prompts; generic criteria for U.S. market research/consulting companies (20-200 employees) and director/CMO titles were then supplied through the editable prompt UI without naming test records. The generated synthetic PDF fixture did not parse successfully.
+- The browser acceptance run verified campaign creation, CSV and official ICP PDF upload, generated prompt visibility/editing, processing progress, filtering, CSV download, refresh persistence, and reopening an earlier campaign. No layout overflow was observed at 1440px or 390px. The final deployed page loaded its branded icon with no console errors or failed resources.
 - The official 337-row production sample was separately processed with real Gemini and Neon: 19 qualified leads were persisted and the CSV export contained 19 rows.
 - Deterministic suite: 46 tests passed. Lint, typecheck, and production build passed.
 

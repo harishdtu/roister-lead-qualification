@@ -29,13 +29,15 @@ The public application processed a seven-row synthetic fixture with real Gemini 
 
 The matching synthetic lead was persisted and exported. The campaign used a successfully uploaded official ICP PDF to generate Gemini prompts; the prompts were edited to clear synthetic criteria and then used for live classification. The generated synthetic ICP PDF fixture failed text extraction, so it was not used in that successful run.
 
+The criteria were general attributes, not test identities: U.S. market research/consulting companies with 20-200 employees, Director of Sales or Chief Marketing Officer titles, and a company-domain match for email. The prompts did not name any fixture company or contact.
+
 The separate official 337-row production sample was processed with real Gemini and Neon: 19 qualified leads, 19 persisted/exported rows. These are live-provider results, not mock benchmarks.
 
 ## Public browser workflow
 
 Playwright against the deployed URL verified campaign creation, CSV and official ICP PDF upload, generated prompt visibility, prompt editing, progress display, result filtering, CSV download, refresh persistence, and reopening an earlier campaign after creating another. The download event succeeded and the export endpoint returned HTTP 200 with one CSV data row. Layout widths matched the viewport at 1440px and 390px.
 
-A browser-console 404 for `/favicon.ico` was traced to the missing app icon. A branded `app/icon.svg` has been added; rerun the console check against the resulting deployment before calling that check clear.
+A browser-console 404 for `/favicon.ico` was traced to the missing app icon. After adding `app/icon.svg`, the final deployed browser run loaded the icon and reported no console errors or failed resources.
 
 Screenshot: [production-acceptance.png](screenshots/production-acceptance.png).
 
@@ -43,7 +45,7 @@ Screenshot: [production-acceptance.png](screenshots/production-acceptance.png).
 
 With two independent anonymous cookie sessions, each campaign list contained only its own campaign. Session B received 404 for session A's detail, prompt PATCH, export, and process routes. A request without an owner cookie returned an empty list.
 
-The production routes now cap each owner token at 10 campaigns/day, 20 uploads/day, and 100 real LLM requests/day. Upload limits are 3 MB CSV, 1 MB PDF, 4 MB combined, and 5,000 rows. Quotas are per anonymous token and can be reset by clearing cookies; no IP/account-based quota was verified.
+The production routes now cap each owner token at 10 campaigns/day, 20 uploads/day, and 100 real LLM requests/day. The database-backed counter was exercised at the campaign cap and the public API returned HTTP 429. Upload limits are 3 MB CSV, 1 MB PDF, 4 MB combined, and 5,000 rows. Quotas are per anonymous token and can be reset by clearing cookies; no IP/account-based quota was verified.
 
 ## Mock-only performance
 
