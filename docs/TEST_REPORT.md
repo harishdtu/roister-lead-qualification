@@ -1,51 +1,54 @@
-# Test Report
+# Acceptance test report
 
-## Deterministic tests
+## Local checks
 
-Command: `npm test`
+| Command | Result |
+|---|---|
+| `npm run lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm test` | Passed: 46 tests |
+| `npm run build` | Passed |
+| `git diff --check` | Passed |
 
-Result: 46 tests passed across qualification and LLM validation suites.
+CI run on `main` for commit `a22f18289a71181a566aa1dfe708548a56e8ead8` completed successfully. The final documentation/icon commit triggers a new CI run.
 
-## Production build
+## Live Gemini and Neon
 
-Command: `npm run typecheck && npm run build`
+The public application processed a seven-row synthetic fixture with real Gemini and Neon:
 
-Result: passed.
+| Measure | Result |
+|---|---:|
+| Imported | 7 |
+| Blank / malformed / duplicate | 1 / 1 / 1 |
+| Remaining | 4 |
+| Company fit / no-fit | 3 / 1 |
+| Title fit / no-fit | 2 / 1 |
+| Personal-email drops / domain mismatches | 0 / 1 |
+| Qualified | 1 |
+| Exported data rows | 1 |
 
-## Mock infrastructure smoke test
+The matching synthetic lead was persisted and exported. The campaign used a successfully uploaded official ICP PDF to generate Gemini prompts; the prompts were edited to clear synthetic criteria and then used for live classification. The generated synthetic ICP PDF fixture failed text extraction, so it was not used in that successful run.
 
-Environment:
+The separate official 337-row production sample was processed with real Gemini and Neon: 19 qualified leads, 19 persisted/exported rows. These are live-provider results, not mock benchmarks.
 
-- `LLM_PROVIDER=mock`
-- `LOCAL_JSON_FALLBACK=true`
-- Official 337-row sample CSV and ICP PDF
+## Public browser workflow
 
-Results:
+Playwright against the deployed URL verified campaign creation, CSV and official ICP PDF upload, generated prompt visibility, prompt editing, progress display, result filtering, CSV download, refresh persistence, and reopening an earlier campaign after creating another. The download event succeeded and the export endpoint returned HTTP 200 with one CSV data row. Layout widths matched the viewport at 1440px and 390px.
 
-- Total imported: 337
-- Blank: 114
-- Malformed: 6
-- Duplicate: 7
-- Remaining: 210
-- Company fit: 210
-- Title fit: 210
-- Personal email drops: 3
-- Domain mismatch drops: 22
-- Final qualified: 185
-- Exported rows: 185
+A browser-console 404 for `/favicon.ico` was traced to the missing app icon. A branded `app/icon.svg` has been added; rerun the console check against the resulting deployment before calling that check clear.
 
-This is infrastructure validation only, not real ICP/LLM qualification evidence.
+Screenshot: [production-acceptance.png](screenshots/production-acceptance.png).
 
-## Mock benchmark
+## Isolation and quotas
 
-`npm run benchmark` completed for 1,000, 5,000, and 10,000 synthetic leads. Actual results are in `docs/BENCHMARKS.md`.
+With two independent anonymous cookie sessions, each campaign list contained only its own campaign. Session B received 404 for session A's detail, prompt PATCH, export, and process routes. A request without an owner cookie returned an empty list.
 
-## Live provider and database verification
+The production routes now cap each owner token at 10 campaigns/day, 20 uploads/day, and 100 real LLM requests/day. Upload limits are 3 MB CSV, 1 MB PDF, 4 MB combined, and 5,000 rows. Quotas are per anonymous token and can be reset by clearing cookies; no IP/account-based quota was verified.
 
-- Neon `SELECT 1` succeeded against database `neondb`.
-- Neon tables `campaigns`, `campaign_leads`, `qualification_cache`, and `processing_jobs` exist.
-- Gemini `gemini-2.5-flash` returned HTTP 200 for a minimal live call.
-- Prompt generation returned separate company and title prompts.
-- Controlled prompt editing changed a live Gemini result from `fit` to `no_fit`.
-- Official 337-row sample was processed with real Gemini and Neon.
-- Application restart reopened the completed campaign with 337 leads and the same summary.
+## Mock-only performance
+
+`npm run benchmark` measures deterministic synthetic work in memory. The recorded 10,000-row result of 99,537 rows/sec is mock-provider throughput only. It must not be interpreted as Gemini, Neon, or production throughput.
+
+## Reliability limitations
+
+Qualification is synchronous within a Vercel API request. Browser-close continuation, active pause/resume, durable worker recovery, and thousands-row production throughput were not verified. The 5,000-row import limit and batching do not guarantee completion within serverless execution limits; the daily real-LLM request cap may also stop a larger job.

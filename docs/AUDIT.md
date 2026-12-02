@@ -1,32 +1,40 @@
-# Production Audit
+# Production acceptance audit
 
-| Requirement | Current implementation | Evidence | Status | Required fix |
-|---|---|---|---|---|
-| Campaign workflow | Dashboard, create, upload, process, prompt, leads, summary, export | app/page.tsx; API routes | IMPLEMENTED BUT UNTESTED | Live browser Playwright run |
-| Neon PostgreSQL | Neon implementation with schema and owner token; JSON only explicit dev fallback | lib/store.ts | BLOCKED | Configure real DATABASE_URL |
-| Real LLM | OpenAI integration and strict structured output; production requires key | lib/llm.ts | BLOCKED | Configure real OPENAI_API_KEY |
-| ICP prompt generation | Real OpenAI generation; mock mode only in explicit tests | upload route | IMPLEMENTED BUT UNTESTED | Real provider approval |
-| Editable prompts | Persisted and reused by later qualification | app/page.tsx; PATCH route | VERIFIED |
-| Preprocessing | Blank, whitespace, malformed, duplicate handling | lib/qualification.ts; tests | VERIFIED |
-| Personal emails | All listed providers and exact-provider exception | lib/qualification.ts; tests | VERIFIED |
-| Public-suffix domains | tldts and subdomain/path handling | lib/qualification.ts; tests | VERIFIED |
-| Name cleaning | Prefix, symbols, multi-word behavior | lib/qualification.ts; tests | VERIFIED |
-| Company cleaning | Headlines and legal suffixes | lib/qualification.ts; tests | VERIFIED |
-| Company/title gating | Company pass required before title batch | process route | VERIFIED |
-| Cache | Prompt/payload/model SHA-256 cache keys | lib/llm.ts | IMPLEMENTED BUT UNTESTED |
-| Durable jobs | Job state/checkpoint tables and pause/resume routes | lib/store.ts | PARTIAL | Managed worker/queue for Vercel |
-| Browser refresh | Campaign status persisted and UI polling | app/page.tsx | IMPLEMENTED BUT UNTESTED |
-| 10,000 leads | Bounded batch and in-memory mock benchmark | scripts/benchmark.ts | IMPLEMENTED BUT UNTESTED |
-| User isolation | HttpOnly anonymous owner cookie and owner-scoped queries | API routes; lib/store.ts | IMPLEMENTED BUT UNTESTED |
-| Automated tests | 46 deterministic unit tests | tests/ | VERIFIED |
-| Public deployment | Next.js/Vercel-compatible APIs | build output | IMPLEMENTED BUT UNTESTED |
+| Requirement | Evidence | Status | Limitation |
+|---|---|---|---|
+| Campaign dashboard and creation | Public Playwright run | Verified | — |
+| CSV upload and preprocessing | Seven-row synthetic production fixture | Verified | 3 MB file / 5,000-row cap |
+| ICP PDF upload and prompt generation | Official ICP PDF uploaded; Gemini prompts shown in UI | Verified | Synthetic generated PDF did not parse; arbitrary PDFs are not certified |
+| Prompt editing | Public UI edit persisted and affected production classification | Verified | — |
+| Live qualification | Real Gemini and Neon; 1 qualified synthetic lead | Verified | Job is synchronous |
+| Funnel reconciliation and export | All counters reconcile; 1 persisted qualified record and 1 exported row | Verified | — |
+| Progress display | Public UI showed start and company-fit progress | Verified | No durable background worker |
+| Refresh and previous campaigns | Refreshed and reopened after creating a second campaign in the same browser | Verified | — |
+| Filtering and CSV download | One-result filter and successful browser download; export endpoint 200 | Verified | — |
+| Layout and browser errors | No overflow at 1440px / 390px. A missing favicon caused one 404 and the branded icon fix was added. | Pending final deployment verification | Recheck after deployment |
+| Anonymous session isolation | Independent sessions; list restricted to own campaign; cross-session GET, PATCH, export, and process all 404 | Verified | Anonymous cookie can be cleared |
+| Public API bounds | DB-backed daily per-owner quotas and byte/row caps added | Implemented | Not an identity-verified anti-abuse control |
+| Pause/resume | UI/API paths exist | Untested | Active-job semantics not verified |
+| Browser-close recovery | Not tested | Not verified | A single synchronous Vercel request; no durable worker |
+| Thousands of production leads | Batches, result cache, and 5,000-row input cap | Not verified | Serverless runtime and 100-request daily quota may stop larger jobs |
+| Real official sample | 337 rows, 19 qualified, export 19 | Verified | Not a large-scale throughput benchmark |
+| Mock benchmark | Synthetic in-memory mock results recorded in `BENCHMARKS.md` | Verified as mock only | Not Gemini or Neon throughput |
 
-## Live execution findings
+## Synthetic production funnel
 
-- Neon live `SELECT 1` verified database `neondb`.
-- Gemini `gemini-2.5-flash` live connectivity verified with HTTP 200.
-- The official 337-row sample was processed with real Gemini and persisted in Neon.
-- Live final results: 114 blank, 6 malformed, 7 duplicate, 210 remaining, 35 company fit, 175 company no-fit, 20 title fit, 15 title no-fit, 0 personal-email drops, 1 domain mismatch, 19 qualified.
-- Exported rows were exactly 19, matching final-qualified persistence.
-- Campaign restart reopened the completed campaign with all 337 leads.
-- Playwright, durable external worker, and public deployment remain pending.
+Seven rows produced:
+
+- Preprocessing: 1 blank, 1 malformed, 1 duplicate removed; 4 remaining.
+- Company: 3 fit, 1 no-fit.
+- Title: 2 fit, 1 no-fit.
+- Post-checks: 0 personal email, 1 domain mismatch, 1 qualified.
+- Export: exactly 1 data row.
+
+The successful run used a known-good official ICP PDF to generate prompts, then edited them to synthetic acceptance criteria. Qualification decisions were made by the live LLM, not hardcoded. The separate synthetic PDF fixture failed text extraction.
+
+## Operational findings
+
+- Production credentials and database values are not included in this report.
+- Per-token daily limits: 10 campaigns, 20 uploads, 100 real LLM requests.
+- Per-upload limits: 3 MB CSV, 1 MB PDF, 4 MB combined, and 5,000 CSV rows.
+- The worker does not run independently of the synchronous Vercel API request. Do not promise completion after browser closure, automatic retry, or durable recovery.
