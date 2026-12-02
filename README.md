@@ -1,5 +1,7 @@
 # Roister Lead Qualification
 
+Public demo: https://roister-lead-qualification-nu.vercel.app
+
 A Next.js and TypeScript lead qualification application built for the roister assignment. It imports CSV leads, extracts an uploaded ICP PDF, runs preprocessing and fit checks, stores the qualified list, and exports it as CSV.
 
 ## Architecture

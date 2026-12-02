@@ -7,3 +7,6 @@ references/
 test-results/
 playwright-report/
 *.tsbuildinfo
+.vercel/
+.vercel
+.env*
