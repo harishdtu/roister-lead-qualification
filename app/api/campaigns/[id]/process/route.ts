@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { getCampaign, saveCampaign, getCachedQualification, saveCachedQualification } from "@/lib/store";
+import { consumeOwnerQuota, getCampaign, saveCampaign, getCachedQualification, saveCachedQualification } from "@/lib/store";
 import { runPostChecks, emptySummary } from "@/lib/qualification";
 import { cacheKey, classifyBatch, classifyMockBatch } from "@/lib/llm";
 import type { LeadResult } from "@/lib/types";
@@ -12,6 +12,9 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
   const campaign = await getCampaign(params.id, owner);
   if (!campaign) return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
   if (campaign.paused) return NextResponse.json(campaign);
+  if (!campaign.companyPrompt.trim() || !campaign.titlePrompt.trim()) {
+    return NextResponse.json({ error: "Generate or edit both qualification prompts before processing" }, { status: 400 });
+  }
   if (
     process.env.LLM_PROVIDER !== "mock" &&
     !process.env.OPENAI_API_KEY &&
@@ -52,11 +55,11 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
       employeeCount: String(lead["Company Employee Count"] || lead["Company Size"] || ""),
       location: [lead["Company Location"], lead["Company Country"], lead["Company State"], lead["Company City"]].filter(Boolean).join(", ")
     };
-    const key = cacheKey("company", campaign.companyPrompt, payload, process.env.OPENAI_MODEL || "gpt-4o-mini");
+    const key = cacheKey("company", campaign.companyPrompt, payload, process.env.GEMINI_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini");
     payload.id = key;
     companyById.set(key, payload);
   }
-  const batchSize = Number(process.env.LLM_BATCH_SIZE || 20);
+  const batchSize = Math.max(1, Math.min(50, Number(process.env.LLM_BATCH_SIZE) || 20));
   const companyItems = [...companyById.values()];
   campaign.metrics!.uniqueCompanies = companyItems.length;
   const unresolvedCompanyItems = [];
@@ -75,6 +78,13 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
     let retries = 0;
     while (true) {
       try {
+        if (process.env.LLM_PROVIDER !== "mock" && (!owner || !await consumeOwnerQuota(owner, "llm_calls", 100))) {
+          campaign.status = "failed";
+          campaign.currentStage = "Daily LLM request limit reached";
+          await saveCampaign(campaign);
+          return NextResponse.json({ error: "Daily LLM request quota reached (100 per browser session)" }, { status: 429 });
+        }
+        campaign.metrics!.llmRequests++;
         decisions = process.env.LLM_PROVIDER === "mock"
           ? await classifyMockBatch(campaign.companyPrompt, batch)
           : await classifyBatch(campaign.companyPrompt, batch, (tokens) => {
@@ -90,9 +100,8 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
     for (const decision of decisions) {
       companyCache.set(decision.id, decision.result);
       await saveCachedQualification(decision.id, "company", decision.result);
-      campaign.metrics!.retries += retries;
     }
-    campaign.metrics!.llmRequests++;
+    campaign.metrics!.retries += retries;
   }
   for (const lead of campaign.leads) {
     if (!["imported", "company_fit", "company_no_fit", "title_fit", "title_no_fit", "personal_email", "domain_mismatch", "qualified"].includes(lead.status)) continue;
@@ -104,7 +113,7 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
       employeeCount: String(lead["Company Employee Count"] || lead["Company Size"] || ""),
       location: [lead["Company Location"], lead["Company Country"], lead["Company State"], lead["Company City"]].filter(Boolean).join(", ")
     };
-    const key = cacheKey("company", campaign.companyPrompt, payload, process.env.OPENAI_MODEL || "gpt-4o-mini");
+    const key = cacheKey("company", campaign.companyPrompt, payload, process.env.GEMINI_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini");
     lead.companyFit = companyCache.get(key) || "no_fit";
     (lead as LeadResult & { companyReason?: string }).companyReason = lead.companyFit === "fit" ? "LLM company-fit match" : "LLM company-fit no match";
     if (lead.companyFit === "fit") {
@@ -130,7 +139,7 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
       seniority: String(lead.Seniority || ""),
       department: String(lead.Department || "")
     };
-    const key = cacheKey("title", campaign.titlePrompt, payload, process.env.OPENAI_MODEL || "gpt-4o-mini");
+    const key = cacheKey("title", campaign.titlePrompt, payload, process.env.GEMINI_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini");
     payload.id = key;
     titleById.set(key, payload);
   }
@@ -152,6 +161,13 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
     let retries = 0;
     while (true) {
       try {
+        if (process.env.LLM_PROVIDER !== "mock" && (!owner || !await consumeOwnerQuota(owner, "llm_calls", 100))) {
+          campaign.status = "failed";
+          campaign.currentStage = "Daily LLM request limit reached";
+          await saveCampaign(campaign);
+          return NextResponse.json({ error: "Daily LLM request quota reached (100 per browser session)" }, { status: 429 });
+        }
+        campaign.metrics!.llmRequests++;
         decisions = process.env.LLM_PROVIDER === "mock"
           ? await classifyMockBatch(campaign.titlePrompt, batch)
           : await classifyBatch(campaign.titlePrompt, batch, (tokens) => {
@@ -167,9 +183,8 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
     for (const decision of decisions) {
       titleCache.set(decision.id, decision.result);
       await saveCachedQualification(decision.id, "title", decision.result);
-      campaign.metrics!.retries += retries;
     }
-    campaign.metrics!.llmRequests++;
+    campaign.metrics!.retries += retries;
   }
   for (const lead of campaign.leads) {
     if (lead.companyFit !== "fit") continue;
@@ -179,7 +194,7 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
       seniority: String(lead.Seniority || ""),
       department: String(lead.Department || "")
     };
-    const key = cacheKey("title", campaign.titlePrompt, payload, process.env.OPENAI_MODEL || "gpt-4o-mini");
+    const key = cacheKey("title", campaign.titlePrompt, payload, process.env.GEMINI_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini");
     lead.titleFit = titleCache.get(key) || "no_fit";
     if (lead.titleFit === "fit") {
       summary.titleFit++;

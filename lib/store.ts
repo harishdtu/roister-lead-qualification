@@ -71,6 +71,16 @@ async function ensureSchema(sql: NonNullable<ReturnType<typeof db>>) {
       updated_at timestamptz not null default now()
     )
   `;
+  await sql`
+    create table if not exists owner_usage (
+      owner_token text not null,
+      usage_day date not null default current_date,
+      campaigns_created integer not null default 0,
+      uploads integer not null default 0,
+      llm_calls integer not null default 0,
+      primary key (owner_token, usage_day)
+    )
+  `;
 }
 
 function db() {
@@ -161,4 +171,38 @@ export async function saveCachedQualification(cacheKey: string, kind: "company" 
     values (${cacheKey}, ${kind}, ${JSON.stringify(result)})
     on conflict (cache_key) do update set result = excluded.result
   `;
+}
+
+export async function consumeOwnerQuota(
+  ownerToken: string,
+  kind: "campaigns_created" | "uploads" | "llm_calls",
+  limit: number
+) {
+  const sql = requireDatabase();
+  if (!sql) return true;
+  await ensureSchema(sql);
+  const rows = kind === "campaigns_created"
+    ? await sql`
+      insert into owner_usage (owner_token, usage_day, campaigns_created)
+      values (${ownerToken}, current_date, 1)
+      on conflict (owner_token, usage_day) do update
+      set campaigns_created = owner_usage.campaigns_created + 1
+      where owner_usage.campaigns_created < ${limit}
+      returning campaigns_created`
+    : kind === "uploads"
+      ? await sql`
+        insert into owner_usage (owner_token, usage_day, uploads)
+        values (${ownerToken}, current_date, 1)
+        on conflict (owner_token, usage_day) do update
+        set uploads = owner_usage.uploads + 1
+        where owner_usage.uploads < ${limit}
+        returning uploads`
+      : await sql`
+        insert into owner_usage (owner_token, usage_day, llm_calls)
+        values (${ownerToken}, current_date, 1)
+        on conflict (owner_token, usage_day) do update
+        set llm_calls = owner_usage.llm_calls + 1
+        where owner_usage.llm_calls < ${limit}
+        returning llm_calls`;
+  return rows.length > 0;
 }

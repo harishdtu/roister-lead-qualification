@@ -44,7 +44,7 @@ export type ProcessingSummary = {
 export type Campaign = {
   id: string;
   name: string;
-  status: "draft" | "processing" | "completed";
+  status: "draft" | "processing" | "completed" | "failed";
   currentStage: string;
   progress: number;
   createdAt: string;

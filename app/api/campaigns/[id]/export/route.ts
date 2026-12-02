@@ -24,7 +24,13 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     "Company Website": lead["Company Website"] || "",
     "Company Description": lead["Company Description"] || ""
   }));
-  const csv = stringify(rows, { header: true, columns });
+  const csvSafeRows = rows.map((row) => Object.fromEntries(
+    Object.entries(row).map(([key, value]) => {
+      const text = String(value ?? "");
+      return [key, /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text];
+    })
+  ));
+  const csv = stringify(csvSafeRows, { header: true, columns });
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
