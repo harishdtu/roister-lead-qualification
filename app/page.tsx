@@ -75,9 +75,28 @@ export default function Home() {
   async function processCampaign() {
     if (!active) return;
     setBusy(true);
-    const response = await fetch(`/api/campaigns/${active.id}/process`, { method: "POST" });
-    if (response.ok) setActive(await response.json());
-    setBusy(false);
+    setActive({ ...active, status: "processing", currentStage: "Starting qualification", processingError: undefined });
+    try {
+      const response = await fetch(`/api/campaigns/${active.id}/process`, { method: "POST" });
+      if (response.ok) {
+        setActive(await response.json());
+      } else {
+        const result = await response.json();
+        setActive({
+          ...active,
+          status: response.status === 429 ? "failed" : active.status,
+          processingError: result.error || "Qualification could not be started"
+        });
+      }
+    } catch (error) {
+      setActive({
+        ...active,
+        status: active.status,
+        processingError: error instanceof Error ? error.message : "Qualification request failed"
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function savePrompts(companyPrompt: string, titlePrompt: string) {
@@ -169,6 +188,7 @@ export default function Home() {
                 <span>{active.progress}%</span>
               </div>
               <div className="progress"><div style={{ width: `${active.progress}%` }} /></div>
+              {active.processingError && <p role="alert">{active.processingError}</p>}
               <div className="workflow-actions">
                 <label className="upload-box">
                   <span>Upload leads CSV</span>
