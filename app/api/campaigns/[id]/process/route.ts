@@ -12,8 +12,12 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
   const campaign = await getCampaign(params.id, owner);
   if (!campaign) return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
   if (campaign.paused) return NextResponse.json(campaign);
-  if (process.env.LLM_PROVIDER !== "mock" && !process.env.OPENAI_API_KEY) {
-    return NextResponse.json({ error: "OPENAI_API_KEY is not configured. Add it to .env.local." }, { status: 503 });
+  if (
+    process.env.LLM_PROVIDER !== "mock" &&
+    !process.env.OPENAI_API_KEY &&
+    !process.env.GEMINI_API_KEY
+  ) {
+    return NextResponse.json({ error: "A real LLM API key is not configured." }, { status: 503 });
   }
 
   campaign.status = "processing";
